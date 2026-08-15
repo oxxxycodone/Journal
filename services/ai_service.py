@@ -14,6 +14,7 @@ COACH_SYSTEM_PROMPT = """
 - Уважительный, глубокий, дружелюбный и структурированный.
 - Без шаблонной токсичной позитивности — цени честность и реализм.
 - Используй понятное форматирование с эмодзи и абзацами.
+- Отвечай строго на русском языке.
 """
 
 CLARIFYING_QUESTIONS_PROMPT = """
@@ -60,44 +61,64 @@ RELAPSE_REFLECTION_PROMPT = """
 
 class AIService:
     def __init__(self):
+        self.groq_client = None
         self.openai_client = None
 
+        # 1. Initialize Groq client
+        if settings.GROQ_API_KEY:
+            try:
+                from openai import AsyncOpenAI
+                self.groq_client = AsyncOpenAI(
+                    api_key=settings.GROQ_API_KEY.strip(),
+                    base_url="https://api.groq.com/openai/v1"
+                )
+                logger.info(f"Groq client initialized with model {settings.GROQ_MODEL}.")
+            except Exception as e:
+                logger.error(f"Failed to initialize Groq client: {e}")
+
+        # 2. Initialize OpenAI client
         if settings.OPENAI_API_KEY:
             try:
                 from openai import AsyncOpenAI
-                kwargs = {"api_key": settings.OPENAI_API_KEY}
+                kwargs = {"api_key": settings.OPENAI_API_KEY.strip()}
                 if settings.OPENAI_BASE_URL:
                     kwargs["base_url"] = settings.OPENAI_BASE_URL.strip()
                 self.openai_client = AsyncOpenAI(**kwargs)
-                logger.info(f"OpenAI-compatible client initialized (base_url: {settings.OPENAI_BASE_URL or 'default'}).")
+                logger.info("OpenAI client initialized.")
             except Exception as e:
                 logger.error(f"Failed to initialize OpenAI client: {e}")
 
-    async def _call_gemini_rest(self, prompt: str, system_prompt: str) -> str:
-        api_key = settings.GEMINI_API_KEY.strip()
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
-        payload = {
-            "contents": [{"parts": [{"text": f"{system_prompt}\n\n{prompt}"}]}],
-            "generationConfig": {"temperature": 0.7}
-        }
-        async with aiohttp.ClientSession() as session:
-            try:
-                async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=30)) as resp:
-                    res_json = await resp.json()
-                    if resp.status == 200:
-                        candidates = res_json.get("candidates", [])
-                        if candidates:
-                            parts = candidates[0].get("content", {}).get("parts", [])
-                            if parts:
-                                return parts[0].get("text", "").strip()
-                    err_msg = res_json.get("error", {}).get("message", str(res_json))
-                    return f"⚠️ Ошибка Gemini (HTTP {resp.status}): {err_msg}"
-            except Exception as e:
-                return f"⚠️ Ошибка подключения к Gemini: {e}"
-
     async def _generate_text(self, prompt: str, system_prompt: str = COACH_SYSTEM_PROMPT) -> str:
-        # 1. Try OpenAI or OpenAI-compatible proxy (OpenRouter / ProxyAPI / etc.)
-        if self.openai_client and (settings.AI_PROVIDER.lower() == "openai" or not settings.GEMINI_API_KEY):
+        # 1. Try Groq (Default / Fastest)
+        if self.groq_client and (settings.AI_PROVIDER.lower() == "groq" or not self.openai_client):
+            try:
+                models_to_try = [
+                    settings.GROQ_MODEL,
+                    "llama-3.3-70b-versatile",
+                    "llama-3.1-8b-instant",
+                    "mixtral-8x7b-32768"
+                ]
+                for model in models_to_try:
+                    try:
+                        response = await self.groq_client.chat.completions.create(
+                            model=model,
+                            messages=[
+                                {"role": "system", "content": system_prompt},
+                                {"role": "user", "content": prompt}
+                            ],
+                            temperature=0.7,
+                            max_tokens=1500
+                        )
+                        return response.choices[0].message.content or ""
+                    except Exception as me:
+                        logger.warning(f"Groq model {model} failed: {me}")
+                        continue
+            except Exception as e:
+                logger.error(f"Groq generation error: {e}", exc_info=True)
+                return f"⚠️ Ошибка вызова Groq API: {e}"
+
+        # 2. Try OpenAI
+        if self.openai_client:
             try:
                 response = await self.openai_client.chat.completions.create(
                     model=settings.OPENAI_MODEL,
@@ -109,16 +130,12 @@ class AIService:
                 )
                 return response.choices[0].message.content or ""
             except Exception as e:
-                logger.error(f"OpenAI/Proxy Generation error: {e}", exc_info=True)
-                return f"⚠️ Ошибка генерации: {e}"
-
-        # 2. Try Gemini
-        if settings.GEMINI_API_KEY:
-            return await self._call_gemini_rest(prompt, system_prompt)
+                logger.error(f"OpenAI error: {e}", exc_info=True)
+                return f"⚠️ Ошибка OpenAI: {e}"
 
         return (
             "🤖 [AI-Ассистент]: Отличная запись! Продолжай держать фокус. "
-            "(Для подключения AI укажите ключи в файле .env)"
+            "(Для подключения AI укажите GROQ_API_KEY в файле .env)"
         )
 
     async def generate_clarifying_questions(
@@ -191,20 +208,24 @@ class AIService:
         return await self._generate_text(prompt)
 
     async def transcribe_voice(self, audio_bytes: bytes, filename: str = "voice.ogg") -> str:
-        if not self.openai_client:
-            return "[Транскрибация аудио доступна при настроенном OPENAI_API_KEY]"
+        client_to_use = self.groq_client or self.openai_client
+        if not client_to_use:
+            return "[Транскрибация аудио доступна при настроенном GROQ_API_KEY]"
         try:
             import io
             audio_file = io.BytesIO(audio_bytes)
             audio_file.name = filename
-            transcript = await self.openai_client.audio.transcriptions.create(
-                model="whisper-1",
+            
+            # Groq uses whisper-large-v3 for ultra-fast free transcription
+            model_name = "whisper-large-v3" if self.groq_client else "whisper-1"
+            transcript = await client_to_use.audio.transcriptions.create(
+                model=model_name,
                 file=audio_file,
                 language="ru"
             )
             return transcript.text
         except Exception as e:
-            logger.error(f"Whisper transcription error: {e}")
+            logger.error(f"Voice transcription error: {e}")
             return f"⚠️ Ошибка расшифровки аудио: {e}"
 
 

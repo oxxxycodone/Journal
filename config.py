@@ -8,10 +8,18 @@ class Settings(BaseSettings):
     BOT_TOKEN: str = Field(default="mock_token_for_dev")
     
     # AI Settings
-    AI_PROVIDER: str = Field(default="openai")  # "openai" or "gemini"
+    AI_PROVIDER: str = Field(default="groq")  # "groq", "openai", "gemini"
+    
+    # Groq (Сверхбыстрый и бесплатный API)
+    GROQ_API_KEY: str = Field(default="")
+    GROQ_MODEL: str = Field(default="llama-3.3-70b-versatile")
+    
+    # OpenAI / Base URL
     OPENAI_API_KEY: str = Field(default="")
-    OPENAI_BASE_URL: str = Field(default="")     # e.g. https://openrouter.ai/api/v1 or https://api.proxyapi.ru/openai/v1
+    OPENAI_BASE_URL: str = Field(default="")
     OPENAI_MODEL: str = Field(default="gpt-4o-mini")
+    
+    # Gemini
     GEMINI_API_KEY: str = Field(default="")
     GEMINI_MODEL: str = Field(default="gemini-2.5-flash")
     
