@@ -1,0 +1,19 @@
+# Environment variables & secrets
+.env
+
+# Python virtual environment & cache
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# SQLite Database & credentials
+data/*.db
+data/google_creds.json
+
+# System & IDE files
+.DS_Store
+.vscode/
+.idea/
