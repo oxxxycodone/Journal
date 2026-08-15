@@ -1,3 +1,14 @@
+---
+title: AI Diary Bot
+emoji: 🤖
+colorFrom: blue
+colorTo: indigo
+sdk: gradio
+sdk_version: 4.20.0
+app_file: app.py
+pinned: false
+---
+
 # 🤖 AI Личный Дневник & Трекер Привычек (Telegram Bot)
 
 Интеллектуальный Telegram-бот для ежедневного ведения дневника, отслеживания привычек, психологической рефлексии срывов (CBT), подсчета стриков («ударного режима» и «чистых дней») и генерации глубоких коучинг-саммари на базе AI (OpenAI / Google Gemini).
@@ -27,69 +38,3 @@
    - Локальная база данных **SQLite** (надежно, быстро, автономно).
    - Автоматическая синхронизация строк в **Google Таблицы** (листы: *Привычки*, *Дневник*, *Срывы*).
    - Выгрузка отчетов в **Excel (.xlsx)** и **Markdown-дайджестов**.
-
----
-
-## 🚀 Быстрый запуск
-
-### 1. Установка зависимостей
-
-```bash
-cd /Users/kir/.gemini/antigravity/scratch/ai_diary_bot
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-```
-
-### 2. Настройка переменных окружения (`.env`)
-
-Создайте файл `.env` на основе шаблона:
-```bash
-cp .env.example .env
-```
-
-Отредактируйте `.env`:
-```env
-BOT_TOKEN=123456789:ABCdefGHIjklMNOpqrSTUvwxYZ  # Токен от @BotFather
-AI_PROVIDER=openai                                # или gemini
-OPENAI_API_KEY=sk-...                             # Ваш ключ OpenAI
-OPENAI_MODEL=gpt-4o-mini
-DEFAULT_REMINDER_TIME=22:00
-DEFAULT_TIMEZONE=Europe/Moscow
-```
-
-### 3. Запуск бота
-
-```bash
-python3 bot.py
-```
-
----
-
-## 📊 Структура проекта
-
-```
-ai_diary_bot/
-├── bot.py                  # Главный файл запуска бота
-├── config.py               # Конфигурация и переменные окружения
-├── requirements.txt        # Список зависимостей
-├── database/
-│   ├── models.py           # SQLAlchemy ORM-модели (User, HabitLog, DiaryEntry, RelapseLog)
-│   ├── session.py          # Асинхронный движок БД (SQLite)
-│   └── crud.py             # Запросы к БД и алгоритмы стриков
-├── handlers/
-│   ├── common.py           # /start, /help, /cancel, главное меню
-│   ├── survey.py           # FSM сценарий опроса, привычек и дневника
-│   ├── settings.py         # Настройки времени и часового пояса
-│   ├── stats.py            # /stats, выгрузка в Excel / Markdown
-│   └── ai_chat.py          # Чат-консультация с AI-коучем
-├── keyboards/
-│   └── survey_kb.py        # Интерактивные Inline-кнопки и шкалы
-├── services/
-│   ├── ai_service.py       # Промпты, интеграция с LLM и Whisper
-│   ├── scheduler_service.py# APScheduler фоновые напоминания
-│   ├── sheets_service.py   # Интеграция с Google Sheets
-│   └── export_service.py   # Генерация файлов отчетов
-└── states/
-    └── survey_states.py    # FSM состояния опроса
-```
